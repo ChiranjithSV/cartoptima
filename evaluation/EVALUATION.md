@@ -7,7 +7,7 @@
 | Precision | 100.0% |
 | Recall | 90.0% |
 | False-positive rate | 0.0% |
-| Average lookup time per listing | 0.0236 ms (target: under 50 ms) |
+| Average lookup time per listing | 0.0159 ms (target: under 50 ms) |
 
 Cases the system did not accept although they were true matches, and any false positives:
 - MISSED (sent to verify or rejected): "Dolo 500 Tablet - 15 tablets" (brand, strength unit missing)
