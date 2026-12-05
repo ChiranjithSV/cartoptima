@@ -1,0 +1,226 @@
+[
+ {
+  "category": "exact",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Tablet - Strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": true
+ },
+ {
+  "category": "exact",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol Tablets IP 500mg - strip of 15 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": true
+ },
+ {
+  "category": "exact",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Kriam Pharma Paracetamol 500mg Tablet - 10 tablets",
+  "text": "",
+  "price": 8.7,
+  "expected_match": true
+ },
+ {
+  "category": "spelling/case",
+  "query": "paracetamol 500 mg tablet",
+  "title": "PARACETAMOL 500 MG TABLET - Strip Of 20 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": true
+ },
+ {
+  "category": "spelling/spacing",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol   500mg   Tablet (strip of 10 tablets)",
+  "text": "",
+  "price": 20,
+  "expected_match": true
+ },
+ {
+  "category": "unit normalization",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 0.5 g Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": true
+ },
+ {
+  "category": "different brand, composition on page",
+  "query": "paracetamol 500 mg tablet",
+  "title": "PCM 500 Tablet - strip of 10 tablets",
+  "text": "Composition: Paracetamol (500mg)",
+  "price": 12,
+  "expected_match": true
+ },
+ {
+  "category": "different brand, reviewed alias",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Crocin Advance 500mg Tablet - 20 tablets",
+  "text": "",
+  "price": 19.53,
+  "expected_match": true
+ },
+ {
+  "category": "bottle pack",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500mg Tablets - bottle of 100 tablets",
+  "text": "",
+  "price": 60,
+  "expected_match": true
+ },
+ {
+  "category": "brand, strength unit missing",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Dolo 500 Tablet - 15 tablets",
+  "text": "",
+  "price": 14.58,
+  "expected_match": true
+ },
+ {
+  "category": "wrong strength",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 650 mg Tablet - strip of 15 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong strength",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 250 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong strength",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 1 g Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong form",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Syrup - bottle of 60 ml",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong form",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Injection - vial of 1",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong form",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Capsule - strip of 10 capsules",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong release",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg ER Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong release",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg SR Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "wrong ingredient",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Ibuprofen 400 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "combination product",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg + Caffeine 65 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "combination product",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg + Phenylephrine 5 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "combination product",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Voltanec PR 100 mg/500mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "unrelated product",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Chestoncold Cold Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "missing strength",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "missing pack size",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Tablet",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "invalid price",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 0,
+  "expected_match": false
+ },
+ {
+  "category": "sold out",
+  "query": "paracetamol 500 mg tablet",
+  "title": "Paracetamol 500 mg Tablet - strip of 10 tablets [sold out]",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ },
+ {
+  "category": "missing ingredient",
+  "query": "paracetamol 500 mg tablet",
+  "title": "MysteryCold 500 mg Tablet - strip of 10 tablets",
+  "text": "",
+  "price": 20,
+  "expected_match": false
+ }
+]

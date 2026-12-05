@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "CartOptima Live",
+  "version": "4.0",
+  "description": "Auto-compare medicine prices across Indian pharmacies, track price drops, and optimize multi-medicine carts. Price information only, not medical advice.",
+  "permissions": [
+    "alarms",
+    "notifications",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.1mg.com/*",
+    "https://pharmeasy.in/*",
+    "https://www.netmeds.com/*",
+    "https://www.apollopharmacy.in/*",
+    "https://apigateway.apollo247.in/*",
+    "https://www.truemeds.in/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CartOptima"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.1mg.com/drugs/*",
+        "https://www.1mg.com/otc/*",
+        "https://pharmeasy.in/online-medicine-order/*",
+        "https://pharmeasy.in/health-care/products/*",
+        "https://www.netmeds.com/product/*",
+        "https://www.netmeds.com/prescriptions/*",
+        "https://www.apollopharmacy.in/otc/*",
+        "https://www.apollopharmacy.in/medicine/*"
+      ],
+      "js": [
+        "matcher.js",
+        "engine.js",
+        "assistant.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "content.css"
+      ],
+      "matches": [
+        "https://www.1mg.com/*",
+        "https://pharmeasy.in/*",
+        "https://www.netmeds.com/*",
+        "https://www.apollopharmacy.in/*"
+      ]
+    }
+  ]
+}

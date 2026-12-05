@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CartOptima Live</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 0 1-7 7Z"/>
+              <path d="m8.5 8.5 7 7"/>
+            </svg>
+          </div>
+          <div>
+            <h1>CartOptima Live</h1>
+            <p class="subtitle">Multi-pharmacy price assistant &amp; cart optimizer</p>
+          </div>
+        </div>
+        <span class="version-pill" id="build">v4.0</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Views">
+        <button type="button" class="nav-tab active" data-view="compare">Compare</button>
+        <button type="button" class="nav-tab" data-view="alerts">Price Alerts <span class="tab-count" id="alertsCount">0</span></button>
+        <button type="button" class="nav-tab" data-view="cart">Optima Cart <span class="tab-count" id="cartCount">0</span></button>
+      </nav>
+    </header>
+
+    <!-- View 1: Compare -->
+    <section id="view-compare" class="view-panel">
+      <div class="search-panel">
+        <form class="search-form" id="searchForm">
+          <div class="input-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input id="q" type="text" placeholder="Search medicine, strength &amp; form (e.g. paracetamol 500 mg tablet)" autocomplete="off" autofocus>
+            <button type="button" id="clearBtn" class="clear-btn" title="Clear search" hidden>&times;</button>
+          </div>
+          <button type="submit" id="go" class="btn-primary">Compare</button>
+        </form>
+
+        <div class="mode-toggle" role="tablist" aria-label="Match mode">
+          <button type="button" class="mode-btn active" id="modeExact" data-mode="exact">Exact Brand Match</button>
+          <button type="button" class="mode-btn" id="modeAlt" data-mode="alt">Cheaper Generic Alternatives</button>
+        </div>
+
+        <div class="controls-bar">
+          <label class="toggle-label">
+            <input type="checkbox" id="demo" checked>
+            <span>Include synthetic demo data</span>
+          </label>
+          <div class="sort-control">
+            <label for="sortMode">Sort:</label>
+            <select id="sortMode">
+              <option value="price" selected>Lowest Price</option>
+              <option value="perUnit">Lowest Per Unit</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <section class="status-strip" id="chips" aria-label="Platform status"></section>
+      <div id="bannerSlot"></div>
+      <div id="sparkSlot"></div>
+      <main id="out" class="results-area">
+        <div class="welcome-state">
+          <p class="welcome-title">Compare real-time prices across Indian pharmacies</p>
+          <p class="welcome-sub">Try searching <code>paracetamol 500 mg tablet</code>, <code>dolo 650</code>, or <code>crocin 500</code>.</p>
+        </div>
+      </main>
+    </section>
+
+    <!-- View 2: Price Alerts -->
+    <section id="view-alerts" class="view-panel" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Tracked Price Drop Alerts</h2>
+          <p class="panel-sub">Auto-checked every 6 hours via background alarms</p>
+        </div>
+        <button type="button" id="checkAlertsBtn" class="btn-secondary">Check Now</button>
+      </div>
+      <div id="alertsList" class="cards-list"></div>
+    </section>
+
+    <!-- View 3: Optima Cart Optimizer -->
+    <section id="view-cart" class="view-panel" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Optima Cart Optimizer</h2>
+          <p class="panel-sub">Compares single-pharmacy checkout vs multi-store split orders</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" id="optimizeCartBtn" class="btn-primary btn-sm">Optimize Cart</button>
+          <button type="button" id="clearCartBtn" class="btn-secondary">Clear</button>
+        </div>
+      </div>
+
+      <form class="cart-add-form" id="cartAddForm">
+        <input id="cartQuickInput" type="text" placeholder="Add medicine to cart list (e.g. dolo 650)" autocomplete="off">
+        <button type="submit" class="btn-secondary">+ Add</button>
+      </form>
+
+      <div id="cartItemsList" class="cards-list"></div>
+      <div id="cartOptimizationResult"></div>
+    </section>
+
+    <footer class="footer">
+      <p class="disclaimer">Price information only, not medical advice. A matching name or ingredient does not prove two medicines are interchangeable. Ask a pharmacist or doctor before switching.</p>
+    </footer>
+  </div>
+
+  <script src="matcher.js"></script>
+  <script src="engine.js"></script>
+  <script src="assistant.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
