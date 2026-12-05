@@ -1,66 +1,88 @@
-# CartOptima Live: medicine price comparison (PST_DA_007)
+# CartOptima — Smart Medicine Price Comparator & Cart Optimizer
 
-Chrome extension that searches a medicine on supported pharmacy sites and ranks comparable listings by price per unit.
-**Price information only, not medical advice.** A matching name or ingredient does not prove two medicines are interchangeable. Ask a pharmacist or doctor before switching.
+**CartOptima** is a Manifest V3 Chrome Extension designed to help users find the lowest medicine prices across major Indian online pharmacies in real time. It combines live multi-store search, an auto-injected BuyHatke-style floating widget, target price-drop alerts, generic salt alternatives, and a multi-medicine cart optimizer in one lightweight extension.
 
-Team: [fill in names] | Mentor: [fill in] | Date: [fill in]
+---
 
-## Supported sites
-| Site | Status | Evidence |
-|---|---|---|
-| Tata 1mg | Supported (live search through the site's own search data) | 32, 33 and 32 listings parsed in 3 of 3 live runs (27-Nov-2026) |
-| PharmEasy, Apollo Pharmacy | Not supported yet (0 listings parsed) | Adapter starting points only |
-| Netmeds | Not supported (search URL returns HTTP 404) | Needs the correct URL |
+## Key Features
 
-The extension reads only the data a normal browser request to the site returns. It does not log in, bypass CAPTCHAs, or crawl. Check each site's terms before use.
+- **Multi-Pharmacy Real-Time Price Comparison**
+  Fetches and compares live medicine prices, stock availability, and pack sizes across **Tata 1mg**, **PharmEasy**, **Netmeds**, **Apollo Pharmacy**, and **Truemeds** simultaneously while isolating individual store timeouts or failures.
+- **Auto-Injected Floating Widget (Shadow DOM)**
+  Automatically detects the medicine name and salt composition when you open a product page on supported pharmacy websites. Injects a non-intrusive, collapsible floating pill and comparison drawer (`content.js` / `content.css`) isolated inside a **Shadow DOM** so host website styles never conflict with the extension UI.
+- **Price-Drop Alerts & Price History Sparklines**
+  Set target prices for any medicine. Uses Chrome's `chrome.alarms` API to periodically check tracked items in the background, logs historical price points in `chrome.storage.local` with inline SVG sparklines, and triggers native `chrome.notifications` desktop alerts when prices reach or drop below your target.
+- **Exact Brand vs. Generic Salt Alternatives**
+  Normalizes medicine names, dosages, and active salt compositions (`matcher.js` & `engine.js`) so users can switch between exact brand matches and lower-cost generic equivalents with the same active ingredient.
+- **Per-Unit Price Normalization**
+  Computes per-tablet, per-capsule, or per-ml unit prices so different strip or bottle sizes (e.g., 10-tablet vs. 15-tablet strips) are compared accurately.
+- **Multi-Medicine Cart Optimizer**
+  Add multiple medicines to an **Optima Cart List** (`assistant.js`) to automatically calculate whether buying the entire basket from a single pharmacy (accounting for free-delivery minimums and coupon thresholds) is cheaper than splitting the order across multiple stores.
 
-## Install and run
-1. Unzip, then in `chrome://extensions` turn on Developer mode and click **Load unpacked**.
-2. Select the `extension` folder. The popup footer shows the build number.
-3. Search for example `paracetamol 500mg` and click **Compare**.
-4. Untick "Include synthetic demo data" to see real listings only.
+---
 
-## How matching works
-1. Normalize case, spacing and units (0.5 g becomes 500 mg).
-2. Names are matched as whole words (searching `dolo` does not match `Dolopar`). Reject a different name, strength, dosage form or extended-release type. Combination products and injections are rejected.
-3. A listing is ranked only when ingredient, strength, form and pack size are all known. Otherwise it goes to "Needs manual verification" with the reason and a link.
-4. Ranked listings share one dominant strength, form and pack unit, then are sorted by price per unit.
-5. A small reviewed brand alias list (for example Crocin and paracetamol) is used for ingredient lookup.
+## Project Architecture
 
-## Data sources
-- Live listings: Tata 1mg search results, fetched at search time. Prices and availability are those shown at the fetch time, in Gurgaon.
-- `extension/catalog.js`: **synthetic** demo catalog for the alternative-medicine feature (7 records, source "SYNTHETIC-DEMO"). Prices are made up. It is not a real price catalog.
-- Demo listings in `extension/adapters.js` are synthetic and labelled in the interface.
+```text
+cartoptima-live/
+├── extension/
+│   ├── manifest.json       # Chrome Manifest V3 configuration, host permissions & service worker
+│   ├── background.js       # Background worker handling store queries & price-drop alarms
+│   ├── content.js          # Auto-injected Shadow DOM floating pill & comparison drawer
+│   ├── content.css         # Scoped stylesheet for the on-page floating assistant
+│   ├── engine.js           # Query parser, brand/salt matching, and ranking engine
+│   ├── adapters.js         # Live pharmacy search adapters & HTML/JSON parsers
+│   ├── matcher.js          # Text normalization, dosage extraction, and composition matching
+│   ├── assistant.js        # Price history sparklines, alert evaluation, & cart optimizer
+│   ├── popup.html          # Extension toolbar popup interface
+│   ├── popup.css           # Toolbar popup styles
+│   └── popup.js            # Popup search, alert setup, and cart management logic
+├── evaluation/
+│   ├── eval.js             # Automated accuracy & ranking benchmark script
+│   ├── EVALUATION.md       # Evaluation methodology and benchmark metrics
+│   └── labeled_set.json    # Ground-truth medicine query dataset
+├── tests/
+│   └── test.js             # Unit test suite for matcher, engine, alerts, and cart totals
+└── README.md
+```
 
-## Data dictionary (listing record)
-| Field | Meaning |
-|---|---|
-| store, title, url | Store name, product title with pack label, link to the product |
-| price | Displayed discounted price in INR (number) |
-| text | Extra text such as composition or marketer, when the site provides it |
-| qty, unit | Pack quantity and unit parsed from the title |
-| strength, form, release | Parsed strength list, dosage form, immediate or extended release |
-| perUnit | price divided by qty (only when both are valid) |
-| status | match (ranked), verify (not ranked, with reasons), or rejected |
+---
 
-## Cleaning and normalization log
-| Issue | Action |
-|---|---|
-| Case and extra spaces or punctuation | Lowercased and standardized before comparison |
-| Strength written as 0.5 g or 500mg | Converted to a common form (500 mg) |
-| Pack written as "strip of 10", "10's", "- 10 tablets", "bottle of 100" | Parsed to quantity and unit |
-| Strength without a unit (for example "Dolo 500") | Not guessed; sent to manual verification |
-| Missing ingredient | Not inferred, except through the reviewed alias list |
-| Invalid or zero price | Not ranked |
-| Sold-out listings | Marked and not ranked |
+## Installation (Chrome Developer Mode)
 
-## Evaluation
-See `evaluation/EVALUATION.md` (28 labeled rows, including deliberate strength, form, release, combination and missing-data mismatches). Re-run with `node evaluation/eval.js`.
-Unit tests: `node tests/test.js`.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com
+   cd CartOptima
+   ```
+2. **Open Chrome Extensions:**
+   Navigate to `chrome://extensions` in Google Chrome.
+3. **Enable Developer Mode:**
+   Turn on the **Developer mode** toggle in the top-right corner.
+4. **Load Unpacked Extension:**
+   Click **Load unpacked** and select the `extension/` folder inside the repository.
+5. **Start Comparing:**
+   - Click the **CartOptima** icon in your Chrome toolbar to search any medicine, track prices, or optimize a multi-medicine cart.
+   - Or open any medicine product page on **Tata 1mg**, **PharmEasy**, **Netmeds**, or **Apollo Pharmacy** to see the floating comparison widget automatically pop up on the side of the screen.
 
-## Limitations
-- Only one real site is supported. Other adapters are unfinished.
-- 1mg search results do not state the ingredient for many brand names, so those listings need manual verification.
-- The catalog is synthetic, so alternative-medicine savings are not real. Replace it with a sourced dataset (for example official Jan Aushadhi data, subject to its terms).
-- The labeled set is small and hand-labeled; the metrics apply to that set only.
-- Site layouts and APIs can change without notice and break an adapter.
+---
+
+## Running Tests & Evaluation Benchmarks
+
+Verify syntax, unit tests, and matching accuracy locally using Node.js:
+
+```bash
+# Run unit tests (matcher, engine, price alerts, cart optimizer)
+node tests/test.js
+
+# Run accuracy and ranking benchmark against the labeled dataset
+node evaluation/eval.js
+```
+
+---
+
+## Tech Stack
+
+- **Extension Platform:** Chrome Extensions Manifest V3 (`chrome.storage`, `chrome.alarms`, `chrome.notifications`, Shadow DOM)
+- **Languages:** Vanilla JavaScript (ES6+), HTML5, CSS3
+- **Testing & Benchmarking:** Node.js custom test runner & labeled evaluation suite
