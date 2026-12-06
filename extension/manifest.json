@@ -1,39 +1,48 @@
 {
   "manifest_version": 3,
   "name": "CartOptima Live",
-  "version": "4.0",
-  "description": "Auto-compare medicine prices across Indian pharmacies, track price drops, and optimize multi-medicine carts. Price information only, not medical advice.",
+  "version": "4.1",
+  "description": "BuyHatke-style medicine shopping assistant: universal floating sidebar, interactive price history & Buy/Wait score, auto-coupon tester, 30-day refill reminders, and cart optimizer.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "alarms",
     "notifications",
     "storage"
   ],
   "host_permissions": [
-    "https://www.1mg.com/*",
-    "https://pharmeasy.in/*",
-    "https://www.netmeds.com/*",
-    "https://www.apollopharmacy.in/*",
+    "*://*.1mg.com/*",
+    "*://*.pharmeasy.in/*",
+    "*://*.netmeds.com/*",
+    "*://*.apollopharmacy.in/*",
     "https://apigateway.apollo247.in/*",
-    "https://www.truemeds.in/*"
+    "*://*.truemeds.in/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "CartOptima"
+    "default_title": "CartOptima",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "content_scripts": [
     {
       "matches": [
-        "https://www.1mg.com/drugs/*",
-        "https://www.1mg.com/otc/*",
-        "https://pharmeasy.in/online-medicine-order/*",
-        "https://pharmeasy.in/health-care/products/*",
-        "https://www.netmeds.com/product/*",
-        "https://www.netmeds.com/prescriptions/*",
-        "https://www.apollopharmacy.in/otc/*",
-        "https://www.apollopharmacy.in/medicine/*"
+        "*://*.1mg.com/*",
+        "*://*.pharmeasy.in/*",
+        "*://*.netmeds.com/*",
+        "*://*.apollopharmacy.in/*",
+        "*://*.truemeds.in/*"
       ],
       "js": [
         "matcher.js",
@@ -47,13 +56,14 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "content.css"
+        "icons/*"
       ],
       "matches": [
-        "https://www.1mg.com/*",
-        "https://pharmeasy.in/*",
-        "https://www.netmeds.com/*",
-        "https://www.apollopharmacy.in/*"
+        "*://*.1mg.com/*",
+        "*://*.pharmeasy.in/*",
+        "*://*.netmeds.com/*",
+        "*://*.apollopharmacy.in/*",
+        "*://*.truemeds.in/*"
       ]
     }
   ]

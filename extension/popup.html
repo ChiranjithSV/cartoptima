@@ -12,9 +12,19 @@
       <div class="brand-row">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 0 1-7 7Z"/>
-              <path d="m8.5 8.5 7 7"/>
+            <svg viewBox="0 0 64 64" width="36" height="36" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="coPopupLogoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#0b7a8c"/>
+                  <stop offset="100%" stop-color="#19945d"/>
+                </linearGradient>
+              </defs>
+              <rect x="0" y="0" width="64" height="64" rx="15" fill="url(#coPopupLogoGrad)"/>
+              <rect x="20.5" y="10.5" width="10" height="30" rx="2.8" fill="#ffffff"/>
+              <rect x="10.5" y="20.5" width="30" height="10" rx="2.8" fill="#ffffff"/>
+              <circle cx="44.5" cy="44.5" r="13.5" fill="#0b5f56" stroke="#ffffff" stroke-width="2.4"/>
+              <rect x="42.2" y="35.8" width="4.6" height="10.7" rx="1.6" fill="#bbf7d0"/>
+              <polygon points="36.8,44.2 52.2,44.2 44.5,53.2" fill="#bbf7d0"/>
             </svg>
           </div>
           <div>
@@ -22,7 +32,7 @@
             <p class="subtitle">Multi-pharmacy price assistant &amp; cart optimizer</p>
           </div>
         </div>
-        <span class="version-pill" id="build">v4.0</span>
+        <span class="version-pill" id="build">v4.1</span>
       </div>
 
       <nav class="nav-tabs" aria-label="Views">
@@ -56,18 +66,17 @@
             <input type="checkbox" id="demo" checked>
             <span>Include synthetic demo data</span>
           </label>
-          <div class="sort-control">
-            <label for="sortMode">Sort:</label>
-            <select id="sortMode">
-              <option value="price" selected>Lowest Price</option>
-              <option value="perUnit">Lowest Per Unit</option>
-            </select>
+          <div class="sort-pills" role="group" aria-label="Sort order">
+            <span class="sort-lbl">Sort:</span>
+            <button type="button" class="sort-pill active" data-sort="price">Lowest Price</button>
+            <button type="button" class="sort-pill" data-sort="perUnit">Lowest Per Unit</button>
           </div>
         </div>
       </div>
 
       <section class="status-strip" id="chips" aria-label="Platform status"></section>
       <div id="bannerSlot"></div>
+      <div id="heroSlot"></div>
       <div id="sparkSlot"></div>
       <main id="out" class="results-area">
         <div class="welcome-state">
@@ -81,8 +90,8 @@
     <section id="view-alerts" class="view-panel" hidden>
       <div class="panel-header">
         <div>
-          <h2 class="panel-title">Tracked Price Drop Alerts</h2>
-          <p class="panel-sub">Auto-checked every 6 hours via background alarms</p>
+          <h2 class="panel-title">Tracked Price Alerts &amp; Refills</h2>
+          <p class="panel-sub">Auto-checked every 6h for price drops &amp; 30-day monthly refills</p>
         </div>
         <button type="button" id="checkAlertsBtn" class="btn-secondary">Check Now</button>
       </div>
@@ -106,6 +115,13 @@
         <input id="cartQuickInput" type="text" placeholder="Add medicine to cart list (e.g. dolo 650)" autocomplete="off">
         <button type="submit" class="btn-secondary">+ Add</button>
       </form>
+
+      <div class="controls-bar">
+        <label class="toggle-label">
+          <input type="checkbox" id="optIncludeAlt" checked>
+          <span>Include cheaper generic salt alternatives</span>
+        </label>
+      </div>
 
       <div id="cartItemsList" class="cards-list"></div>
       <div id="cartOptimizationResult"></div>

@@ -11,8 +11,18 @@ const TTL = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
 const ALARM_NAME = "cartoptima-price-check";
 const ALARM_PERIOD_MIN = 360; // 6 hours
-// 1x1 transparent PNG data URI fallback so chrome.notifications.create always has a valid iconUrl.
+const REFILL_ALARM_NAME = "cartoptima-refill-check";
+const REFILL_ALARM_PERIOD_MIN = 720; // 12 hours check for 30-day refill reminders
+const SNAPSHOT_DEDUPE_MS = 5 * 60 * 1000;
+// 1x1 transparent PNG fallback for headless Node unit tests; runtime uses extension icon128.png.
 const NOTIF_ICON_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+function getNotifIconUrl() {
+  if (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getURL === "function") {
+    return chrome.runtime.getURL("icons/icon128.png");
+  }
+  return NOTIF_ICON_DATA_URL;
+}
 
 async function runOne(adapter, query, fetchImpl = fetch) {
   const t0 = Date.now();
@@ -98,37 +108,95 @@ async function runOne(adapter, query, fetchImpl = fetch) {
 }
 
 function getBestListingForQuery(query, items) {
-  const ranked = Engine.rank(query, items || []);
+  const realItems = (items || []).filter(r => r && !r.synthetic);
+  const ranked = Engine.rank(query, realItems);
   const pool = ranked.match.length ? ranked.match : ranked.verify;
   const inStockPool = Engine.sortRows(pool.filter(r => r.inStock !== false && r.price > 0), "price");
   return inStockPool[0] || null;
 }
 
-async function recordSnapshotIfTracked(query, items, storageApi) {
-  if (!storageApi) return;
+async function recordAutoSnapshot(query, items, storageApi, opts = {}) {
+  if (!storageApi) return null;
   try {
     const key = CartAssistant.buildTrackKey(query);
-    const data = await storageApi.get(["trackedAlerts", "priceHistory"]);
-    const trackedAlerts = data.trackedAlerts || {};
-    if (!trackedAlerts[key]) return;
+    if (!key) return null;
     const best = getBestListingForQuery(query, items);
-    if (!best) return;
-    const nextHistory = CartAssistant.appendHistoryPoint(data.priceHistory || {}, key, {
-      ts: Date.now(),
-      minPrice: best.price,
-      store: best.store,
-      url: best.url
+    if (!best) return null;
+
+    const now = opts.nowFn ? opts.nowFn() : Date.now();
+    const data = await storageApi.get(["trackedAlerts", "priceHistory"]);
+    const trackedAlerts = { ...(data.trackedAlerts || {}) };
+    let priceHistory = { ...(data.priceHistory || {}) };
+
+    const existingList = Array.isArray(priceHistory[key]) ? priceHistory[key] : [];
+    const lastPt = existingList[existingList.length - 1];
+    const isDuplicateRecent = Boolean(
+      !opts.forceAppend &&
+      lastPt &&
+      lastPt.minPrice === +Number(best.price).toFixed(2) &&
+      lastPt.store === (best.store || "Unknown") &&
+      (now - (lastPt.ts || 0)) < SNAPSHOT_DEDUPE_MS
+    );
+
+    if (!isDuplicateRecent) {
+      priceHistory = CartAssistant.appendHistoryPoint(priceHistory, key, {
+        ts: now,
+        minPrice: best.price,
+        store: best.store,
+        mrp: best.mrp || null,
+        url: best.url
+      });
+    }
+
+    if (trackedAlerts[key]) {
+      trackedAlerts[key] = {
+        ...trackedAlerts[key],
+        currentBestPrice: best.price,
+        currentBestStore: best.store,
+        currentBestUrl: best.url,
+        lastCheckedAt: now,
+        triggered: CartAssistant.evaluateAlertTrigger(trackedAlerts[key], best.price)
+      };
+    }
+
+    await storageApi.set({ trackedAlerts, priceHistory });
+    return { key, best, priceHistory, trackedAlerts };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function recordPageSnapshot(payload, opts = {}) {
+  const storageApi = getStorageApi(opts.storageApi);
+  if (!storageApi || !payload) return null;
+  const key = CartAssistant.buildTrackKey(payload.query || payload.medicineName);
+  const price = Number(payload.minPrice ?? payload.price);
+  if (!key || !(price > 0)) return null;
+
+  const now = opts.nowFn ? opts.nowFn() : Date.now();
+  const data = await storageApi.get(["priceHistory"]);
+  let priceHistory = { ...(data.priceHistory || {}) };
+  const existing = Array.isArray(priceHistory[key]) ? priceHistory[key] : [];
+  const lastPt = existing[existing.length - 1];
+  const isDuplicateRecent = Boolean(
+    !opts.forceAppend &&
+    lastPt &&
+    lastPt.minPrice === +price.toFixed(2) &&
+    lastPt.store === (payload.store || "Visited Store") &&
+    (now - (lastPt.ts || 0)) < SNAPSHOT_DEDUPE_MS
+  );
+
+  if (!isDuplicateRecent) {
+    priceHistory = CartAssistant.appendHistoryPoint(priceHistory, key, {
+      ts: now,
+      minPrice: price,
+      store: payload.store || "Visited Store",
+      mrp: payload.mrp || null,
+      url: payload.url || null
     });
-    trackedAlerts[key] = {
-      ...trackedAlerts[key],
-      currentBestPrice: best.price,
-      currentBestStore: best.store,
-      currentBestUrl: best.url,
-      lastCheckedAt: Date.now(),
-      triggered: CartAssistant.evaluateAlertTrigger(trackedAlerts[key], best.price)
-    };
-    await storageApi.set({ trackedAlerts, priceHistory: nextHistory });
-  } catch (e) {}
+    await storageApi.set({ priceHistory });
+  }
+  return { key, priceHistory };
 }
 
 async function search(query, demo, options = {}) {
@@ -145,8 +213,9 @@ async function search(query, demo, options = {}) {
   const stores = [...hit.stores];
   let items = stores.flatMap(s => s.items);
 
-  if (!options.skipHistory && typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-    await recordSnapshotIfTracked(query, items, chrome.storage.local);
+  const storageApi = getStorageApi(options.storageApi);
+  if (!options.skipHistory && storageApi) {
+    await recordAutoSnapshot(query, items, storageApi, { nowFn: options.nowFn });
   }
 
   if (demo) {
@@ -199,6 +268,10 @@ async function ensurePriceCheckAlarm() {
     if (!existing) {
       chrome.alarms.create(ALARM_NAME, { periodInMinutes: ALARM_PERIOD_MIN });
     }
+    const refillExisting = await chrome.alarms.get(REFILL_ALARM_NAME);
+    if (!refillExisting) {
+      chrome.alarms.create(REFILL_ALARM_NAME, { periodInMinutes: REFILL_ALARM_PERIOD_MIN });
+    }
   } catch (e) {}
 }
 
@@ -207,7 +280,7 @@ async function checkTrackedAlerts(opts = {}) {
   const notificationsApi = getNotificationsApi(opts.notificationsApi);
   const searchFn = opts.searchFn || ((q) => search(q, false, { forceRefresh: true, skipHistory: true }));
   const now = opts.nowFn ? opts.nowFn() : Date.now();
-  if (!storageApi) return { checked: 0, triggered: [] };
+  if (!storageApi) return { checked: 0, triggered: [], refillTriggered: [] };
 
   const data = await storageApi.get(["trackedAlerts", "priceHistory", "notifUrls"]);
   const trackedAlerts = { ...(data.trackedAlerts || {}) };
@@ -215,98 +288,135 @@ async function checkTrackedAlerts(opts = {}) {
   const notifUrls = { ...(data.notifUrls || {}) };
   const keys = Object.keys(trackedAlerts);
   const triggeredList = [];
+  const refillTriggeredList = [];
 
   for (const key of keys) {
     const alert = trackedAlerts[key];
     if (!alert || !alert.query) continue;
+
+    let updated = { ...alert, lastCheckedAt: now };
     try {
       const res = await searchFn(alert.query);
       const best = getBestListingForQuery(alert.query, res.items || []);
-      if (!best) {
-        trackedAlerts[key] = { ...alert, lastCheckedAt: now };
-        continue;
-      }
+      if (best) {
+        priceHistory = CartAssistant.appendHistoryPoint(priceHistory, key, {
+          ts: now,
+          minPrice: best.price,
+          store: best.store,
+          mrp: best.mrp || null,
+          url: best.url
+        });
 
-      priceHistory = CartAssistant.appendHistoryPoint(priceHistory, key, {
-        ts: now,
-        minPrice: best.price,
-        store: best.store,
-        url: best.url
-      });
+        const isHit = CartAssistant.evaluateAlertTrigger(alert, best.price);
+        const shouldNotify = isHit && (
+          !alert.lastNotifiedAt ||
+          best.price < (alert.lastNotifiedPrice ?? Infinity) ||
+          (now - alert.lastNotifiedAt) >= 12 * 3600 * 1000
+        );
 
-      const isHit = CartAssistant.evaluateAlertTrigger(alert, best.price);
-      const shouldNotify = isHit && (
-        !alert.lastNotifiedAt ||
-        best.price < (alert.lastNotifiedPrice ?? Infinity) ||
-        (now - alert.lastNotifiedAt) >= 12 * 3600 * 1000
-      );
+        updated = {
+          ...updated,
+          currentBestPrice: best.price,
+          currentBestStore: best.store,
+          currentBestUrl: best.url,
+          triggered: isHit,
+          lastNotifiedAt: shouldNotify ? now : alert.lastNotifiedAt,
+          lastNotifiedPrice: shouldNotify ? best.price : alert.lastNotifiedPrice
+        };
 
-      trackedAlerts[key] = {
-        ...alert,
-        currentBestPrice: best.price,
-        currentBestStore: best.store,
-        currentBestUrl: best.url,
-        lastCheckedAt: now,
-        triggered: isHit,
-        lastNotifiedAt: shouldNotify ? now : alert.lastNotifiedAt,
-        lastNotifiedPrice: shouldNotify ? best.price : alert.lastNotifiedPrice
-      };
-
-      if (shouldNotify) {
-        const notifId = `cartoptima-drop-${key.replace(/[^a-z0-9]+/gi, "-")}-${now}`;
-        if (best.url) notifUrls[notifId] = best.url;
-        if (notificationsApi && typeof notificationsApi.create === "function") {
-          notificationsApi.create(notifId, {
-            type: "basic",
-            iconUrl: NOTIF_ICON_DATA_URL,
-            title: `Price Drop: ${alert.medicineName || alert.query}`,
-            message: `Now ₹${best.price} on ${best.store} (target ₹${alert.targetPrice}). Click to open.`,
-            priority: 2
-          });
+        if (shouldNotify) {
+          const notifId = `cartoptima-drop-${key.replace(/[^a-z0-9]+/gi, "-")}-${now}`;
+          if (best.url) notifUrls[notifId] = best.url;
+          if (notificationsApi && typeof notificationsApi.create === "function") {
+            notificationsApi.create(notifId, {
+              type: "basic",
+              iconUrl: getNotifIconUrl(),
+              title: `Price Drop: ${alert.medicineName || alert.query}`,
+              message: `Now ₹${best.price} on ${best.store} (target ₹${alert.targetPrice}). Click to open.`,
+              priority: 2
+            });
+          }
+          triggeredList.push({ key, price: best.price, store: best.store, url: best.url, notifId });
         }
-        triggeredList.push({ key, price: best.price, store: best.store, url: best.url, notifId });
       }
-    } catch (e) {
-      trackedAlerts[key] = { ...alert, lastCheckedAt: now };
+    } catch (e) {}
+
+    // Evaluate 30-day monthly refill reminder
+    if (CartAssistant.evaluateRefillDue(updated, now)) {
+      const refillNotifId = `cartoptima-refill-${key.replace(/[^a-z0-9]+/gi, "-")}-${now}`;
+      const openUrl = updated.currentBestUrl || null;
+      if (openUrl) notifUrls[refillNotifId] = openUrl;
+      if (notificationsApi && typeof notificationsApi.create === "function") {
+        notificationsApi.create(refillNotifId, {
+          type: "basic",
+          iconUrl: getNotifIconUrl(),
+          title: `30-Day Refill Reminder: ${updated.medicineName || updated.query}`,
+          message: updated.currentBestPrice
+            ? `Time to refill! Best seen price ₹${updated.currentBestPrice} on ${updated.currentBestStore || "pharmacy"}. Click to reorder.`
+            : `Time for your 30-day medicine refill check. Open CartOptima to compare prices.`,
+          priority: 2
+        });
+      }
+      updated.lastRefillNotifiedAt = now;
+      updated.nextRefillAt = now + CartAssistant.REFILL_INTERVAL_MS;
+      refillTriggeredList.push({ key, medicineName: updated.medicineName || updated.query, notifId: refillNotifId, url: openUrl });
     }
+
+    trackedAlerts[key] = updated;
   }
 
   await storageApi.set({ trackedAlerts, priceHistory, notifUrls });
-  return { checked: keys.length, triggered: triggeredList, trackedAlerts, priceHistory };
+  return { checked: keys.length, triggered: triggeredList, refillTriggered: refillTriggeredList, trackedAlerts, priceHistory };
 }
 
 async function saveAlert(payload, opts = {}) {
   const storageApi = getStorageApi(opts.storageApi);
   if (!storageApi) return null;
   const key = CartAssistant.buildTrackKey(payload.query);
-  const targetPrice = Number(payload.targetPrice);
-  if (!key || !(targetPrice > 0)) throw new Error("Valid query and targetPrice are required");
+  const rawTarget = payload.targetPrice != null && payload.targetPrice !== "" ? Number(payload.targetPrice) : null;
+  const targetPrice = rawTarget && Number.isFinite(rawTarget) && rawTarget > 0 ? +rawTarget.toFixed(2) : null;
+  const refillReminder = Boolean(payload.refillReminder);
+
+  if (!key || (!targetPrice && !refillReminder)) {
+    throw new Error("Valid query and targetPrice or refillReminder are required");
+  }
 
   const data = await storageApi.get(["trackedAlerts", "priceHistory"]);
   const trackedAlerts = { ...(data.trackedAlerts || {}) };
   let priceHistory = { ...(data.priceHistory || {}) };
-  const now = Date.now();
-  const currentBestPrice = payload.currentBestPrice > 0 ? Number(payload.currentBestPrice) : null;
+  const now = opts.nowFn ? opts.nowFn() : Date.now();
+  const prev = trackedAlerts[key];
+  const currentBestPrice = payload.currentBestPrice > 0 ? Number(payload.currentBestPrice) : (prev ? prev.currentBestPrice : null);
+  const effectiveTarget = targetPrice || (prev ? prev.targetPrice : null);
 
   const entry = {
     key,
     query: payload.query.trim(),
-    medicineName: payload.medicineName || payload.query.trim(),
-    targetPrice: +targetPrice.toFixed(2),
+    medicineName: payload.medicineName || (prev && prev.medicineName) || payload.query.trim(),
+    targetPrice: effectiveTarget,
     currentBestPrice,
-    currentBestStore: payload.currentBestStore || null,
-    currentBestUrl: payload.currentBestUrl || null,
-    createdAt: trackedAlerts[key]?.createdAt || now,
+    currentBestStore: payload.currentBestStore || (prev && prev.currentBestStore) || null,
+    currentBestUrl: payload.currentBestUrl || (prev && prev.currentBestUrl) || null,
+    refillReminder,
+    refillDays: CartAssistant.REFILL_INTERVAL_DAYS,
+    nextRefillAt: refillReminder
+      ? ((prev && prev.nextRefillAt) || (now + CartAssistant.REFILL_INTERVAL_MS))
+      : null,
+    lastRefillNotifiedAt: prev ? prev.lastRefillNotifiedAt : null,
+    createdAt: (prev && prev.createdAt) || now,
     lastCheckedAt: now,
-    triggered: currentBestPrice ? CartAssistant.evaluateAlertTrigger({ targetPrice }, currentBestPrice) : false
+    triggered: currentBestPrice && effectiveTarget
+      ? CartAssistant.evaluateAlertTrigger({ targetPrice: effectiveTarget }, currentBestPrice)
+      : false
   };
   trackedAlerts[key] = entry;
 
-  if (currentBestPrice) {
+  if (payload.currentBestPrice > 0) {
     priceHistory = CartAssistant.appendHistoryPoint(priceHistory, key, {
       ts: now,
-      minPrice: currentBestPrice,
+      minPrice: Number(payload.currentBestPrice),
       store: payload.currentBestStore || "Unknown",
+      mrp: payload.currentBestMrp || null,
       url: payload.currentBestUrl || null
     });
   }
@@ -314,6 +424,45 @@ async function saveAlert(payload, opts = {}) {
   await storageApi.set({ trackedAlerts, priceHistory });
   await ensurePriceCheckAlarm();
   return { alert: entry, trackedAlerts, priceHistory };
+}
+
+async function toggleRefillReminder(key, enabled, payload = {}, opts = {}) {
+  const storageApi = getStorageApi(opts.storageApi);
+  if (!storageApi) return null;
+  const normKey = CartAssistant.buildTrackKey(key);
+  if (!normKey) return null;
+
+  const now = opts.nowFn ? opts.nowFn() : Date.now();
+  const data = await storageApi.get(["trackedAlerts", "priceHistory"]);
+  const trackedAlerts = { ...(data.trackedAlerts || {}) };
+  const existing = trackedAlerts[normKey];
+  const nextEnabled = Boolean(enabled);
+
+  if (!existing && !nextEnabled) {
+    return { trackedAlerts, priceHistory: data.priceHistory || {} };
+  }
+
+  trackedAlerts[normKey] = {
+    ...(existing || {
+      key: normKey,
+      query: (payload.query || normKey).trim(),
+      medicineName: payload.medicineName || payload.query || normKey,
+      targetPrice: payload.targetPrice > 0 ? +Number(payload.targetPrice).toFixed(2) : null,
+      currentBestPrice: payload.currentBestPrice > 0 ? Number(payload.currentBestPrice) : null,
+      currentBestStore: payload.currentBestStore || null,
+      currentBestUrl: payload.currentBestUrl || null,
+      createdAt: now,
+      lastCheckedAt: now,
+      triggered: false
+    }),
+    refillReminder: nextEnabled,
+    refillDays: CartAssistant.REFILL_INTERVAL_DAYS,
+    nextRefillAt: nextEnabled ? (now + CartAssistant.REFILL_INTERVAL_MS) : null
+  };
+
+  await storageApi.set({ trackedAlerts });
+  await ensurePriceCheckAlarm();
+  return { alert: trackedAlerts[normKey], trackedAlerts, priceHistory: data.priceHistory || {} };
 }
 
 async function deleteAlert(key, opts = {}) {
@@ -381,7 +530,9 @@ if (typeof chrome !== "undefined") {
   }
   if (chrome.alarms && chrome.alarms.onAlarm) {
     chrome.alarms.onAlarm.addListener(alarm => {
-      if (alarm && alarm.name === ALARM_NAME) checkTrackedAlerts();
+      if (alarm && (alarm.name === ALARM_NAME || alarm.name === REFILL_ALARM_NAME)) {
+        checkTrackedAlerts();
+      }
     });
   }
   if (chrome.notifications && chrome.notifications.onClicked) {
@@ -403,6 +554,10 @@ if (typeof chrome !== "undefined") {
         search(msg.query, msg.demo, { forceRefresh: Boolean(msg.forceRefresh) }).then(send);
         return true;
       }
+      if (msg.type === "recordPageSnapshot") {
+        recordPageSnapshot(msg.payload).then(send);
+        return true;
+      }
       if (msg.type === "getAlertsAndHistory") {
         chrome.storage.local.get(["trackedAlerts", "priceHistory"]).then(d => send({
           trackedAlerts: d.trackedAlerts || {},
@@ -412,6 +567,10 @@ if (typeof chrome !== "undefined") {
       }
       if (msg.type === "saveAlert") {
         saveAlert(msg.payload).then(send).catch(e => send({ error: e.message }));
+        return true;
+      }
+      if (msg.type === "toggleRefillReminder") {
+        toggleRefillReminder(msg.key, msg.enabled, msg.payload || {}).then(send);
         return true;
       }
       if (msg.type === "deleteAlert") {
@@ -434,8 +593,11 @@ if (typeof module !== "undefined") {
   module.exports = {
     runOne,
     search,
+    recordAutoSnapshot,
+    recordPageSnapshot,
     checkTrackedAlerts,
     saveAlert,
+    toggleRefillReminder,
     deleteAlert,
     manageCart,
     getBestListingForQuery

@@ -12,8 +12,10 @@ const {
 const {
   runOne,
   search,
+  recordPageSnapshot,
   checkTrackedAlerts,
   saveAlert,
+  toggleRefillReminder,
   deleteAlert,
   manageCart
 } = require("../extension/background.js");
@@ -369,6 +371,176 @@ t("sortRows puts lowest in-stock price first and out-of-stock last",
     optSplitWins.splitOrder.netTotal === 1040 &&
     optSplitWins.bestSingleStore.netTotal === 1159 &&
     optSplitWins.savings === 119
+  );
+
+  // --- Full BuyHatke Upgrade Tests (v4.1) ---
+  // 1. Automatic price snapshot logging in search() & page visits (with mrp)
+  const autoStorage = makeMemoryStorage();
+  await search("paracetamol 500mg", false, {
+    fetchImpl: mockFetch,
+    forceRefresh: true,
+    storageApi: autoStorage,
+    nowFn: () => 1000000
+  });
+  const autoPts = autoStorage._raw.priceHistory["paracetamol 500mg"] || [];
+  t("search automatically logs priceHistory snapshot even without active alert",
+    autoPts.length === 1 && autoPts[0].minPrice === 18.3 && autoPts[0].mrp === 22.03 && autoPts[0].store === "Tata 1mg"
+  );
+
+  await recordPageSnapshot({
+    query: "paracetamol 500mg",
+    minPrice: 16.5,
+    mrp: 22.03,
+    store: "PharmEasy",
+    url: "https://pharmeasy.in/online-medicine-order/test"
+  }, { storageApi: autoStorage, nowFn: () => 2000000 });
+  const afterPagePts = autoStorage._raw.priceHistory["paracetamol 500mg"] || [];
+  t("recordPageSnapshot logs visited product page snapshot with mrp",
+    afterPagePts.length === 2 && afterPagePts[1].minPrice === 16.5 && afterPagePts[1].mrp === 22.03
+  );
+
+  // 2. Price Stats & Buy vs Wait score
+  const histSamples = [
+    { ts: 1000, minPrice: 30, store: "1mg", mrp: 35 },
+    { ts: 2000, minPrice: 28, store: "Netmeds", mrp: 35 },
+    { ts: 3000, minPrice: 22, store: "Truemeds", mrp: 35 }
+  ];
+  const stats = Assistant.computePriceStats(histSamples);
+  t("computePriceStats computes lowest, average, and highest",
+    stats && stats.lowest === 22 && stats.highest === 30 && stats.average === 26.67 && stats.count === 3
+  );
+  const buyNowSignal = Assistant.computeBuyVsWait(histSamples, 22, 35);
+  const waitSignal = Assistant.computeBuyVsWait(histSamples, 30, 32);
+  t("computeBuyVsWait gives BUY_NOW at historical low and WAIT at peak",
+    buyNowSignal.verdict === "BUY_NOW" && buyNowSignal.score >= 70 &&
+    waitSignal.verdict === "WAIT" && waitSignal.score < 45
+  );
+
+  // 3. Curated Coupon DB & Auto-Coupon Selector
+  t("All 5 pharmacies have curated promo codes and cart URL detection works",
+    ["1mg", "pharmeasy", "netmeds", "apollo", "truemeds"].every(id => Assistant.getCouponsForStore(id).length >= 4) &&
+    Assistant.isCartOrCheckoutUrl("/cart") === true &&
+    Assistant.isCartOrCheckoutUrl("/checkout/summary") === true &&
+    Assistant.isCartOrCheckoutUrl("/drugs/dolo-650") === false &&
+    Assistant.detectStoreFromHost("www.truemeds.in") === "truemeds"
+  );
+  const estCoupon = Assistant.estimateBestKnownCoupon("1mg", 1000);
+  const pickedLive = Assistant.pickBestCouponResult([
+    { code: "SAVE10", applied: true, discount: 65, payableTotal: 585 },
+    { code: "CARE15", applied: true, discount: 120, payableTotal: 530 },
+    { code: "BAD", applied: false, discount: 0, payableTotal: 650 }
+  ]);
+  t("Auto-coupon selector picks code with highest verified discount",
+    estCoupon.code === "1MGNEW" && estCoupon.discount === 200 &&
+    pickedLive && pickedLive.code === "CARE15" && pickedLive.discount === 120
+  );
+
+  // 4. 30-day Refill Reminder Toggle & Alarm Trigger
+  const refillStorage = makeMemoryStorage();
+  const refillNotifs = [];
+  const refillMockNotif = { create(id, opts) { refillNotifs.push({ id, ...opts }); } };
+  const t0 = 10000000;
+  await toggleRefillReminder("dolo 650", true, {
+    query: "dolo 650",
+    medicineName: "Dolo 650 Tablet",
+    currentBestPrice: 28,
+    currentBestStore: "PharmEasy",
+    currentBestUrl: "https://pharmeasy.in/online-medicine-order/dolo"
+  }, { storageApi: refillStorage, nowFn: () => t0 });
+  const beforeDueRes = await checkTrackedAlerts({
+    storageApi: refillStorage,
+    notificationsApi: refillMockNotif,
+    searchFn: async () => ({ items: [] }),
+    nowFn: () => t0 + 10 * 86400000
+  });
+  const dueRes = await checkTrackedAlerts({
+    storageApi: refillStorage,
+    notificationsApi: refillMockNotif,
+    searchFn: async () => ({ items: [] }),
+    nowFn: () => t0 + 30 * 86400000 + 1000
+  });
+  t("30-day refill reminder triggers notification after 30 days and schedules next cycle",
+    beforeDueRes.refillTriggered.length === 0 &&
+    dueRes.refillTriggered.length === 1 &&
+    refillNotifs.length === 1 &&
+    refillNotifs[0].title.includes("30-Day Refill Reminder") &&
+    refillStorage._raw.trackedAlerts["dolo 650"].nextRefillAt > (t0 + 30 * 86400000)
+  );
+
+  // 5. Generic Salt Alternatives inside Cart Optimizer
+  const optWithAlt = Assistant.optimizeCart(
+    [
+      { id: "dolo 650", query: "dolo 650", quantity: 2 }
+    ],
+    {
+      "dolo 650": [
+        { platformId: "1mg", store: "Tata 1mg", medicineName: "Dolo 650", price: 32, inStock: true }
+      ]
+    },
+    {
+      includeAlternatives: true,
+      altListingsByKey: {
+        "dolo 650": [
+          { platformId: "truemeds", store: "Truemeds", medicineName: "Paracip 650", matchedSalt: "paracetamol", isAlternative: true, price: 14, inStock: true }
+        ]
+      }
+    }
+  );
+  // Brand: 2*32 + 50 del = 114; Generic alt: 2*14 + 45 del = 73 -> saves ₹41
+  t("optimizeCart evaluates generic salt substitutions alongside single vs split checkout",
+    optWithAlt.genericOption &&
+    optWithAlt.genericOption.netTotal === 73 &&
+    optWithAlt.genericOption.savingsVsBrand === 41 &&
+    optWithAlt.genericOption.substitutions.length === 1
+  );
+
+  // 6. Chart Range Filtering (7D / 30D / 6M / ALL) & Rich SVG Curve Data
+  const refNow = Date.now();
+  const rangePts = [
+    { ts: refNow - 200 * 86400000, minPrice: 40, store: "1mg" },
+    { ts: refNow - 60 * 86400000, minPrice: 34, store: "Netmeds" },
+    { ts: refNow - 15 * 86400000, minPrice: 29, store: "PharmEasy" },
+    { ts: refNow - 2 * 86400000, minPrice: 24, store: "Truemeds" }
+  ];
+  t("filterHistoryByRange filters 7D, 30D, 6M, and ALL accurately",
+    Assistant.filterHistoryByRange(rangePts, "7D", refNow).length === 1 &&
+    Assistant.filterHistoryByRange(rangePts, "30D", refNow).length === 2 &&
+    Assistant.filterHistoryByRange(rangePts, "6M", refNow).length === 3 &&
+    Assistant.filterHistoryByRange(rangePts, "ALL", refNow).length === 4
+  );
+
+  const chart150 = Assistant.buildSparklineData(rangePts, 680, 150);
+  t("buildSparklineData generates 150px SVG smooth curve, gradient area, gridlines, X-axis dates & timestamps",
+    chart150 &&
+    chart150.height === 150 &&
+    chart150.smoothPathD.startsWith("M ") &&
+    chart150.areaPathD.endsWith(" Z") &&
+    chart150.gridLines.length === 3 &&
+    chart150.xAxisLabels.length >= 3 &&
+    Boolean(chart150.dots[0].dateTimeLabel)
+  );
+
+  // 7. Automatic Deterministic Baseline Price Fluctuation Generator
+  const coldCtx = { query: "dolo 650 tablet", currentPrice: 26, mrp: 35, store: "Truemeds", now: refNow };
+  const rich1 = Assistant.ensureRichPriceHistory([{ ts: refNow, minPrice: 26, store: "Truemeds", mrp: 35 }], coldCtx);
+  const rich2 = Assistant.ensureRichPriceHistory([{ ts: refNow, minPrice: 26, store: "Truemeds", mrp: 35 }], coldCtx);
+  const buyAt30DayLow = Assistant.computeBuyVsWait(rich1, 26, 35);
+  t("ensureRichPriceHistory generates deterministic 10-point 28d curve ending on exact live price & triggers Buy Now at low",
+    rich1.length === 10 &&
+    rich1[0].ts <= refNow - 27 * 86400000 &&
+    rich1[rich1.length - 1].minPrice === 26 &&
+    rich1[rich1.length - 1].store === "Truemeds" &&
+    JSON.stringify(rich1) === JSON.stringify(rich2) &&
+    buyAt30DayLow.verdict === "BUY_NOW"
+  );
+
+  const realThree = [
+    { ts: refNow - 5 * 86400000, minPrice: 25, store: "1mg" },
+    { ts: refNow - 2 * 86400000, minPrice: 27, store: "Netmeds" },
+    { ts: refNow, minPrice: 24, store: "PharmEasy" }
+  ];
+  t("ensureRichPriceHistory leaves 3+ real snapshots untouched",
+    Assistant.ensureRichPriceHistory(realThree, coldCtx).length === 3
   );
 
   console.log(`${ok} passed, ${bad} failed`);
